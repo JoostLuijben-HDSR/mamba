@@ -19,10 +19,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: patch
-            ref: 3b6e17e071c052c7c8d325b832ec3b0ed76a6d11
-          - name: main
-            ref: 062dd510a2711ef2caa28945bca3d35d023dd9c0
+          - name: lockfile
+            ref: 1a4d0d8c1736016faed3dc902112949764bb72e1
     steps:
       - name: Checkout mamba
         uses: actions/checkout@v7
