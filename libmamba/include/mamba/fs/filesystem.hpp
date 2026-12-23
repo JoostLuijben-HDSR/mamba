@@ -12,6 +12,8 @@
 
 #include <fmt/format.h>
 
+#include "mamba/util/build.hpp"
+
 //---- RATIONALE: Why do we wrap standard filesystem here? ----
 // 1. This codebase relies on `std::string` and `const char*` to denote UTF-8 encoded text.
 //    However `std::filesystem::path` constructors cannot assume that `std::string` is in
@@ -1329,24 +1331,24 @@ namespace mamba::fs
     template <typename... OtherArgs>
     u8path weakly_canonical_keep_network(const u8path& path, OtherArgs&&... args)
     {
-        if (is_network_path(path.std_path()))
+        if constexpr (util::on_win)
         {
-            std::filesystem::path result = std::filesystem::absolute(
-                path.std_path(),
-                std::forward<OtherArgs>(args)...
-            );
-            result = result.lexically_normal();
-            // Drop a trailing separator, as `weakly_canonical` does for an existing directory.
-            if (!result.has_filename() && result.has_relative_path())
+            if (is_network_path(path.std_path()))
             {
-                result = result.parent_path();
+                std::filesystem::path result = std::filesystem::absolute(
+                    path.std_path(),
+                    std::forward<OtherArgs>(args)...
+                );
+                result = result.lexically_normal();
+                // Drop a trailing separator, as `weakly_canonical` does for an existing directory.
+                if (!result.has_filename() && result.has_relative_path())
+                {
+                    result = result.parent_path();
+                }
+                return result;
             }
-            return result;
         }
-        else
-        {
-            return weakly_canonical(path, std::forward<OtherArgs>(args)...);
-        }
+        return weakly_canonical(path, std::forward<OtherArgs>(args)...);
     }
 
     /**
