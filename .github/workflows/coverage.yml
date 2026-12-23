@@ -100,6 +100,20 @@ jobs:
           lcov --remove cpp_coverage.info '/usr/*' '*/tests/*' '*/build/*' 'libmamba/tests/*' --output-file cpp_coverage.info --ignore-errors unused --rc check_data_consistency=0
           lcov --summary cpp_coverage.info --ignore-errors mismatch --rc geninfo_unexecuted_blocks=1 --rc check_data_consistency=0
 
+      - name: TEMP per-line coverage
+        run: |
+          python - <<'EOF'
+          cur=None; LF=LH=0
+          want=("fs/filesystem.hpp","api/shell.cpp","api/configuration.cpp","src/fs/filesystem.cpp")
+          for l in open("cpp_coverage.info"):
+              l=l.strip()
+              if l.startswith("SF:"): cur=l[3:]
+              elif l.startswith("DA:"):
+                  n,h=l[3:].split(",")[:2]; LF+=1; LH+=int(h)>0
+                  if cur.endswith(want): print("COV",cur.split("mamba/mamba/")[-1],n,h)
+          print("COVTOTAL",LH,LF,100*LH/LF)
+          EOF
+
       # TODO: Those steps need adaptations so that the coverage reports from the C++ and the python test suites are consolidated.
       # - name: Install libmambapy
       #   run: |
