@@ -1,0 +1,123 @@
+name: TEST Windows coverage
+
+on:
+  push:
+    branches:
+      - test/windows-coverage
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: cmd /C call {0}
+
+jobs:
+  coverage_win:
+    name: Windows coverage (${{ matrix.tool }})
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [opencppcoverage, microsoft]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-file: ./dev/environment-dev.yml
+          environment-name: build_env
+          cache-environment: true
+          init-shell: cmd.exe
+      - uses: hendrikmuhs/ccache-action@main
+        with:
+          variant: sccache
+          key: wincov
+      - name: Build tests
+        run: |
+          cmake -B build/ -G Ninja ^
+            --preset mamba-win-shared-release ^
+            -D CMAKE_BUILD_TYPE=RelWithDebInfo ^
+            -D CMAKE_CXX_FLAGS_RELWITHDEBINFO="/Z7 /Od /Ob0 /DNDEBUG" ^
+            -D CMAKE_C_FLAGS_RELWITHDEBINFO="/Z7 /Od /Ob0 /DNDEBUG" ^
+            -D CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO="/DEBUG:FULL /PROFILE /INCREMENTAL:NO" ^
+            -D CMAKE_SHARED_LINKER_FLAGS_RELWITHDEBINFO="/DEBUG:FULL /PROFILE /INCREMENTAL:NO" ^
+            -D CMAKE_MSVC_RUNTIME_LIBRARY="MultiThreadedDLL" ^
+            -D CMAKE_CXX_COMPILER_LAUNCHER=sccache ^
+            -D CMAKE_C_COMPILER_LAUNCHER=sccache ^
+            -D BUILD_LIBMAMBAPY=OFF ^
+            -D BUILD_LIBMAMBA_SPDLOG=OFF ^
+            -D BUILD_LIBMAMBA_SPDLOG_TESTS=OFF ^
+            -D BUILD_LIBMAMBA_TESTS=ON ^
+            -D ENABLE_MAMBA_ROOT_PREFIX_FALLBACK=OFF
+          if %errorlevel% neq 0 exit /b %errorlevel%
+          cmake --build build/ --parallel --target test_libmamba test_solv_cpp
+          if %errorlevel% neq 0 exit /b %errorlevel%
+      - name: Run tests (OpenCppCoverage)
+        if: matrix.tool == 'opencppcoverage'
+        run: |
+          choco install opencppcoverage -y --no-progress
+          set "PATH=C:\Program Files\OpenCppCoverage;%PATH%"
+          set CONDARC=
+          set "SRC=%CD%"
+          OpenCppCoverage --quiet --sources "%SRC%\libmamba" --excluded_sources "%SRC%\libmamba\tests" --modules "%SRC%\build" --working_dir "%SRC%\build\libmamba" --export_type "cobertura:%SRC%\win_solv.xml" -- "%SRC%\build\libmamba\ext\solv-cpp\tests\test_solv_cpp.exe"
+          echo SOLV_EXIT %errorlevel%
+          OpenCppCoverage --quiet --sources "%SRC%\libmamba" --excluded_sources "%SRC%\libmamba\tests" --modules "%SRC%\build" --working_dir "%SRC%\build\libmamba" --export_type "cobertura:%SRC%\win_libmamba.xml" -- "%SRC%\build\libmamba\tests\test_libmamba.exe"
+          echo LIBMAMBA_EXIT %errorlevel%
+          exit /b 0
+      - name: Run tests (Microsoft.CodeCoverage.Console)
+        if: matrix.tool == 'microsoft'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $tool = Get-ChildItem "$vs\Common7\IDE\Extensions\Microsoft\CodeCoverage.Console" -Recurse -Filter Microsoft.CodeCoverage.Console.exe | Select-Object -First 1 -ExpandProperty FullName
+          Write-Host "VS: $vs; tool: $tool"
+          $b = "$pwd\build"
+          @"
+          <?xml version="1.0" encoding="utf-8"?>
+          <Configuration><CodeCoverage>
+            <ModulePaths>
+              <Include><ModulePath>.*\\build\\libmamba\\.*\.(exe|dll)$</ModulePath></Include>
+              <IncludeDirectories><Directory Recursive="true">$b\libmamba</Directory></IncludeDirectories>
+            </ModulePaths>
+            <Sources>
+              <Include><Source>.*\\mamba\\libmamba\\.*</Source></Include>
+              <Exclude><Source>.*\\libmamba\\tests\\.*</Source></Exclude>
+            </Sources>
+            <EnableStaticNativeInstrumentation>True</EnableStaticNativeInstrumentation>
+            <EnableDynamicNativeInstrumentation>False</EnableDynamicNativeInstrumentation>
+          </CodeCoverage></Configuration>
+          "@ | Set-Content cov.config -Encoding utf8
+          Remove-Item env:CONDARC -ErrorAction SilentlyContinue
+          $root = $pwd
+          $env:PATH = "$env:MAMBA_ROOT_PREFIX\envs\build_env\Library\bin;$env:PATH"
+          Set-Location build\libmamba
+          & $tool collect --settings "$root\cov.config" --output-format cobertura --output "$root\win_solv.xml" .\ext\solv-cpp\tests\test_solv_cpp.exe
+          Write-Host "SOLV_EXIT $LASTEXITCODE"
+          & $tool collect --settings "$root\cov.config" --output-format cobertura --output "$root\win_libmamba.xml" .\tests\test_libmamba.exe
+          Write-Host "LIBMAMBA_EXIT $LASTEXITCODE"
+          exit 0
+      - name: Summary
+        shell: python
+        run: |
+          import os, xml.etree.ElementTree as E
+          want = ("fs/filesystem.hpp", "fs/filesystem.cpp", "api/shell.cpp", "api/configuration.cpp")
+          cov = {}
+          for f in ("win_solv.xml", "win_libmamba.xml"):
+              if not os.path.exists(f):
+                  print("MISSING", f); continue
+              for c in E.parse(f).getroot().iter("class"):
+                  n = c.get("filename").replace("\\", "/").lower()
+                  n = n[n.index("libmamba/"):] if "libmamba/" in n else n
+                  for l in c.iter("line"):
+                      k = (n, int(l.get("number")))
+                      cov[k] = max(cov.get(k, 0), int(l.get("hits")))
+          for (n, l), h in sorted(cov.items()):
+              if n.endswith(want): print("COV", n, l, h)
+          print("COVFILES", len({n for n, _ in cov}), "COVTOTAL", sum(h > 0 for h in cov.values()), len(cov))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wincov-${{ matrix.tool }}
+          path: win_*.xml
