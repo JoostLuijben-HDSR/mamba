@@ -1,0 +1,29 @@
+name: TEST Codecov merge
+on:
+  push:
+    branches: [test/codecov-merge]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 45ca6223c2a49f4cbdd9c91e00b0589c2831b291
+      - uses: actions/download-artifact@v4
+        with:
+          name: wincov-microsoft
+          run-id: 51449816696
+          github-token: ${{ github.token }}
+      - uses: codecov/codecov-action@v7
+        with:
+          files: ./win_solv.xml,./win_libmamba.xml
+          disable_search: true
+          name: windows
+          override_commit: 45ca6223c2a49f4cbdd9c91e00b0589c2831b291
+          override_branch: feat/windows-network-paths
+          fail_ci_if_error: true
+          verbose: true
+          token: ${{ secrets.CODECOV_TOKEN }}
