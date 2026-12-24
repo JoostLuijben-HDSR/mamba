@@ -1006,7 +1006,9 @@ namespace mamba
             out << "@CALL " << p << "\n";
         }
 
-        std::ofstream out_file = open_ofstream(tempfile_ptr->path());
+        // Text mode to get CRLF line endings: with only LF, cmd.exe loses its position in a batch
+        // file with non-ASCII characters when the code page is UTF-8
+        std::ofstream out_file = open_ofstream(tempfile_ptr->path(), std::ios::out);
         out_file << out.str();
         // note: we do not delete the tempfile ptr intentionally, so that the temp
         // file stays

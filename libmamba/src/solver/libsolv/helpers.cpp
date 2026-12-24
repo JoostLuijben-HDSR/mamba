@@ -614,7 +614,7 @@ namespace mamba::solver::libsolv
             -> simdjson::simdjson_result<simdjson::padded_string>
         {
             auto ec = std::error_code();
-            const auto size = static_cast<std::size_t>(fs::file_size(path, ec));
+            const std::size_t size = fs::file_size(path, ec);
             auto file = util::CFile::try_open(path, "rb");
             if (ec || !file)
             {

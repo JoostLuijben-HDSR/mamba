@@ -1479,7 +1479,9 @@ namespace mamba
 
         auto tf = std::make_unique<TemporaryFile>("mamba_bat_", ".bat");
 
-        std::ofstream out = open_ofstream(tf->path());
+        // Text mode to get CRLF line endings: with only LF, cmd.exe loses its position in a batch
+        // file with non-ASCII characters when the code page is UTF-8
+        std::ofstream out = open_ofstream(tf->path(), std::ios::out);
 
         std::string silencer = debug_wrapper_scripts ? "" : "@";
 

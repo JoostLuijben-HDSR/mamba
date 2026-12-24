@@ -3,6 +3,7 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from packaging.version import Version
 
@@ -3197,9 +3198,19 @@ def test_create_non_ascii_paths(tmp_home, tmp_path, monkeypatch):
     folder.mkdir()
     monkeypatch.setenv("MAMBA_ROOT_PREFIX", str(folder / "root"))
     monkeypatch.setenv("CONDA_PKGS_DIRS", str(folder / "pkgs"))
+    prefix = folder / "root" / "envs" / "env"
     spec_file = folder / "environment.yml"
     spec_file.write_text("dependencies: [xtl]")
 
     helpers.create("-n", "env", "-f", spec_file, no_dry_run=True)
+    assert list((prefix / "conda-meta").glob("xtl-*.json"))
 
-    assert list((folder / "root" / "envs" / "env" / "conda-meta").glob("xtl-*.json"))
+    # The activation scripts must run without any error message
+    print_prefix = "import os; print(ascii(os.environ['CONDA_PREFIX']))"
+    res = subprocess.run(
+        [helpers.get_umamba(), "run", "-n", "env", sys.executable, "-c", print_prefix],
+        capture_output=True,
+        check=True,
+    )
+    assert res.stdout.decode().splitlines() == [ascii(str(prefix))]
+    assert res.stderr == b""
