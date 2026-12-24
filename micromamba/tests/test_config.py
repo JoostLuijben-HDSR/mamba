@@ -646,6 +646,21 @@ class TestConfigModifiers:
             "  - jake",
         ]
 
+    def test_file_non_ascii_path(self, tmp_path):
+        rc_file = tmp_path / "José_日本" / "config.yaml"
+        rc_file.parent.mkdir()
+        rc_file.touch()
+        config("set", "json", "true", "--file", rc_file)
+        config("append", "channels", "flowers", "--file", rc_file)
+        config("append", "channels", "trees", "--file", rc_file)
+        config("remove", "channels", "trees", "--file", rc_file)
+        config("remove-key", "json", "--file", rc_file)
+        assert config("get", "json", "--file", rc_file).strip() == "Key is not present in file"
+        assert config("get", "channels", "--file", rc_file).splitlines() == [
+            "channels:",
+            "  - flowers",
+        ]
+
 
 class TestConfigExpandVars:
     @staticmethod

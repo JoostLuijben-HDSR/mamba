@@ -20,6 +20,20 @@
 
 using namespace mamba;  // NOLINT(build/namespaces)
 
+namespace
+{
+    // YAML::LoadFile only accepts a narrow path, which cannot hold all the characters on Windows
+    auto load_yaml_file(const fs::u8path& path) -> YAML::Node
+    {
+        std::ifstream file_stream(path.std_path());
+        if (!file_stream)
+        {
+            throw YAML::BadFile(path.string());
+        }
+        return YAML::Load(file_stream);
+    }
+}
+
 bool
 is_valid_rc_key(const mamba::Configuration& config, const std::string& key)
 {
@@ -318,7 +332,7 @@ set_sequence_to_rc(mamba::Configuration& config, const SequenceAddType& opt)
 
     fs::u8path rc_source = compute_config_path(config, true);
 
-    YAML::Node node = YAML::LoadFile(rc_source.string());
+    YAML::Node node = load_yaml_file(rc_source);
     for (auto& pair : specs)
     {
         set_sequence_to_yaml(config, node, pair.first, pair.second, opt);
@@ -375,7 +389,7 @@ set_config_remove_key_command(CLI::App* subcom, mamba::Configuration& config)
 
             bool key_removed = false;
             // convert rc file to YAML::Node
-            YAML::Node rc_YAML = YAML::LoadFile(rc_source.string());
+            YAML::Node rc_YAML = load_yaml_file(rc_source);
 
             // look for key to remove in file
             for (auto v : rc_YAML)
@@ -448,7 +462,7 @@ set_config_remove_command(CLI::App* subcom, mamba::Configuration& config)
             }
 
             // convert rc file to YAML::Node
-            YAML::Node rc_YAML = YAML::LoadFile(rc_source.string());
+            YAML::Node rc_YAML = load_yaml_file(rc_source);
 
             // look for key to remove in file
             for (auto v : rc_YAML)
@@ -517,7 +531,7 @@ set_config_set_command(CLI::App* subcom, mamba::Configuration& config)
 
             const fs::u8path rc_source = compute_config_path(config, true);
 
-            YAML::Node rc_YAML = YAML::LoadFile(rc_source.string());
+            YAML::Node rc_YAML = load_yaml_file(rc_source);
 
             const string_list& sv = set_value.value<string_list>();
             if (is_valid_rc_key(config, sv.at(0)) && sv.size() < 3)
@@ -568,7 +582,7 @@ set_config_get_command(CLI::App* subcom, mamba::Configuration& config)
 
             bool value_found = false;
 
-            YAML::Node rc_YAML = YAML::LoadFile(rc_source.string());
+            YAML::Node rc_YAML = load_yaml_file(rc_source);
 
             for (auto v : rc_YAML)
             {
