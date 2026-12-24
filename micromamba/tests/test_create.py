@@ -1517,20 +1517,21 @@ def remove_perms(path, unreadable=False):
         # Make path less accessible on Windows - this requires:
         #   Removing inherited and granted permissions, removing ownership,
         #   and optionally granting group Everyone RX access.
+        # The names of the groups depend on the language of Windows, their SIDs do not.
 
         perms = [
             "/inheritance:r",  # remove inherited permissions
             "/remove",  # remove ownership from all groups
-            r"BUILTIN\Administrators",
+            "*S-1-5-32-544",  # BUILTIN\Administrators
             "/remove",
-            r"NT AUTHORITY\SYSTEM",
+            "*S-1-5-18",  # NT AUTHORITY\SYSTEM
             "/remove",
-            "OWNER RIGHTS",
+            "*S-1-3-4",  # OWNER RIGHTS
             "/remove:g",
-            "Everyone",
+            "*S-1-1-0",  # Everyone
         ]
         if not unreadable:
-            perms.extend(["/grant:r", "Everyone:(RX)"])  # grant Read-Execute to everyone
+            perms.extend(["/grant:r", "*S-1-1-0:(RX)"])  # grant Read-Execute to everyone
 
         subprocess.run(
             ["icacls", path] + perms,
@@ -1545,7 +1546,8 @@ def remove_perms(path, unreadable=False):
 def restore_perms(path):
     if platform.system() == "Windows":
         # Revert ownership change on Windows so that we can clean up
-        subprocess.run(["icacls", path, "/grant", r"BUILTIN\Administrators:F"], check=True)
+        # S-1-5-32-544 is BUILTIN\Administrators
+        subprocess.run(["icacls", path, "/grant", "*S-1-5-32-544:F"], check=True)
         subprocess.run(["icacls", path, "/reset"], check=True)
     else:
         # Revert permission change on Linux so that we can clean up
