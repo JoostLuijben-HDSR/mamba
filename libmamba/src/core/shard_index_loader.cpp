@@ -141,7 +141,7 @@ namespace
     mamba::expected_t<std::vector<std::uint8_t>>
     read_shard_index_file(const mamba::fs::u8path& file_path)
     {
-        std::ifstream file(file_path.string(), std::ios::binary);
+        std::ifstream file(file_path.std_path(), std::ios::binary);
         if (!file.is_open())
         {
             return mamba::make_unexpected(

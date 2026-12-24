@@ -155,6 +155,25 @@ def test_compress_empty_directory(tmp_path: Path, extension: str):
     assert (extracted / "empty").is_dir()
 
 
+@pytest.mark.parametrize("extension", [".tar.bz2", ".conda"])
+def test_non_ascii_paths(tmp_path: Path, extension: str):
+    """Packages, and the files in them, can have a name with non-ASCII characters."""
+    folder = tmp_path / "José_日本"
+    source = folder / "source"
+    (source / "info").mkdir(parents=True)
+    (source / "info" / "index.json").write_text("{}")
+    (source / "日本.txt").write_text("content")
+
+    mamba_exe = helpers.get_umamba()
+    package = folder / f"package-1.0-0{extension}"
+    extracted = folder / "extracted"
+    subprocess.run([mamba_exe, "package", "compress", source, package], check=True, timeout=60)
+    subprocess.run([mamba_exe, "package", "extract", package, extracted], check=True, timeout=60)
+
+    assert (extracted / "info" / "index.json").read_text() == "{}"
+    assert (extracted / "日本.txt").read_text() == "content"
+
+
 def test_transmute(cph_test_file: Path, tmp_path: Path):
     # zstandard is omitted from the win-arm64 CI environment; packages needed
     # to use environment-dev.yml on that platform are tracked in

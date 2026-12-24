@@ -5,6 +5,7 @@
 // The full license is in the file LICENSE, distributed with this software.
 
 #include <algorithm>
+#include <fstream>
 
 #include <fmt/format.h>
 #include <yaml-cpp/yaml.h>
@@ -223,7 +224,12 @@ namespace mamba
         try
         {
             // TODO: add fields validation here (using some schema validation tool)
-            const YAML::Node lockfile_content = YAML::LoadFile(lockfile_location.string());
+            std::ifstream lockfile_stream(lockfile_location.std_path());
+            if (!lockfile_stream)
+            {
+                throw YAML::BadFile(lockfile_location.string());
+            }
+            const YAML::Node lockfile_content = YAML::Load(lockfile_stream);
             const auto lockfile_version = lockfile_content["version"].as<int>();
             switch (lockfile_version)
             {

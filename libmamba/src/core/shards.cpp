@@ -1130,7 +1130,7 @@ namespace mamba
             shard_file = filename_value;
             LOG_DEBUG << "Using filename from download result: " << shard_file.string();
 
-            std::ifstream file(shard_file.string(), std::ios::binary);
+            std::ifstream file(shard_file.std_path(), std::ios::binary);
             if (!file.is_open())
             {
                 return make_unexpected(
@@ -1518,7 +1518,7 @@ namespace mamba
         fs::u8path cache_path = shard_cache_path(package);
 
         // Read cached file
-        std::ifstream file(cache_path.string(), std::ios::binary);
+        std::ifstream file(cache_path.std_path(), std::ios::binary);
         if (!file.is_open())
         {
             return make_unexpected(

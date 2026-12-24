@@ -3189,3 +3189,17 @@ def test_repodata_record_patch(tmp_home, tmp_clean_env, tmp_path):
 
     if linked_libarchive_version == version_3_7_7:
         assert linked_libarchive["build_number"] > 3
+
+
+def test_create_non_ascii_paths(tmp_home, tmp_path, monkeypatch):
+    """The root prefix, package cache and spec file can be in a folder with non-ASCII characters."""
+    folder = tmp_path / "José_日本"
+    folder.mkdir()
+    monkeypatch.setenv("MAMBA_ROOT_PREFIX", str(folder / "root"))
+    monkeypatch.setenv("CONDA_PKGS_DIRS", str(folder / "pkgs"))
+    spec_file = folder / "environment.yml"
+    spec_file.write_text("dependencies: [xtl]")
+
+    helpers.create("-n", "env", "-f", spec_file, no_dry_run=True)
+
+    assert list((folder / "root" / "envs" / "env" / "conda-meta").glob("xtl-*.json"))

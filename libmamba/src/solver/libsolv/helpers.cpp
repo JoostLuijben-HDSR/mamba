@@ -4,8 +4,10 @@
 //
 // The full license is in the file LICENSE, distributed with this software.
 
+#include <cstdio>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <type_traits>
 #include <variant>
 
@@ -605,6 +607,32 @@ namespace mamba::solver::libsolv
             );
     }
 
+    namespace
+    {
+        // Like ``simdjson::padded_string::load``, which does not support Unicode paths on Windows.
+        auto load_padded_string(const fs::u8path& path)
+            -> simdjson::simdjson_result<simdjson::padded_string>
+        {
+            auto ec = std::error_code();
+            const auto size = static_cast<std::size_t>(fs::file_size(path, ec));
+            auto file = util::CFile::try_open(path, "rb");
+            if (ec || !file)
+            {
+                return simdjson::IO_ERROR;
+            }
+            auto content = simdjson::padded_string(size);
+            if (content.data() == nullptr)
+            {
+                return simdjson::MEMALLOC;
+            }
+            if (std::fread(content.data(), 1, size, file->raw()) != size)
+            {
+                return simdjson::IO_ERROR;
+            }
+            return content;
+        }
+    }
+
     auto mamba_read_json(
         solv::ObjPool& pool,
         solv::ObjRepoView repo,
@@ -634,7 +662,7 @@ namespace mamba::solver::libsolv
         const auto lock = LockFile(filename);
 
         // The json storage must be kept alive as long as we are reading the json data.
-        const auto json_content = simdjson::padded_string::load(filename.string());
+        const auto json_content = load_padded_string(filename);
 
         // Note that with the "on-demand" parser, documents/values/objects act as iterators
         // to go through the document.

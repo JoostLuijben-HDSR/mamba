@@ -5,6 +5,7 @@
 // The full license is in the file LICENSE, distributed with this software.
 
 #include <algorithm>
+#include <fstream>
 #include <stdexcept>
 #include <string_view>
 
@@ -151,7 +152,12 @@ namespace mamba
             YAML::Node f;
             try
             {
-                f = YAML::LoadFile(file.string());
+                std::ifstream file_stream(file.std_path());
+                if (!file_stream)
+                {
+                    throw YAML::BadFile(file.string());
+                }
+                f = YAML::Load(file_stream);
             }
             catch (YAML::Exception& e)
             {

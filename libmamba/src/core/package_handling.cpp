@@ -33,6 +33,20 @@ namespace mamba
         };
     }
 
+    namespace
+    {
+        // On Windows, libarchive does not read narrow paths as UTF-8, so it gets wide paths there.
+#ifdef _WIN32
+        const auto archive_read_open_path = archive_read_open_filename_w;
+        const auto archive_read_disk_open_path = archive_read_disk_open_w;
+        const auto archive_write_open_path = archive_write_open_filename_w;
+#else
+        const auto archive_read_open_path = archive_read_open_filename;
+        const auto archive_read_disk_open_path = archive_read_disk_open;
+        const auto archive_write_open_path = archive_write_open_filename;
+#endif
+    }
+
     class extraction_guard
     {
     public:
@@ -295,7 +309,10 @@ namespace mamba
             }
         }
 
-        archive_write_open_filename(a, abs_out_path.string().c_str());
+        if (archive_write_open_path(a, abs_out_path.std_path().c_str()) < ARCHIVE_OK)
+        {
+            throw std::runtime_error(util::concat("libarchive error: ", archive_error_string(a)));
+        }
 
         auto prev_path = fs::current_path();
         if (!fs::exists(directory))
@@ -353,7 +370,7 @@ namespace mamba
                     util::concat("libarchive error: ", archive_error_string(disk))
                 );
             }
-            if (archive_read_disk_open(disk, p.c_str()) < ARCHIVE_OK)
+            if (archive_read_disk_open_path(disk, path.std_path().c_str()) < ARCHIVE_OK)
             {
                 throw std::runtime_error(
                     util::concat("libarchive error: ", archive_error_string(disk))
@@ -388,7 +405,7 @@ namespace mamba
             if (fs::is_regular_file(status))
             {
                 std::array<char, 8192> buffer;
-                std::ifstream fin(p, std::ios::in | std::ios::binary);
+                std::ifstream fin(path.std_path(), std::ios::in | std::ios::binary);
                 while (fin && !is_sig_interrupted())
                 {
                     fin.read(buffer.data(), buffer.size());
@@ -493,7 +510,7 @@ namespace mamba
         archive_read_support_filter_all(a);
 
         auto lock = LockFile(file);
-        int r = archive_read_open_filename(a, file.string().c_str(), 10240);
+        int r = archive_read_open_path(a, file.std_path().c_str(), 10240);
 
         if (r != ARCHIVE_OK)
         {
@@ -639,7 +656,7 @@ namespace mamba
 
         conda_extract_context extract_context(a);
 
-        if (archive_read_open_filename(a, file.string().c_str(), extract_context.buffer.size())
+        if (archive_read_open_path(a, file.std_path().c_str(), extract_context.buffer.size())
             != ARCHIVE_OK)
         {
             throw std::runtime_error(archive_error_string(a));
